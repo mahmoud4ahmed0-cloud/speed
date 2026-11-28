@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprint Meter — قياس سرعة الجري</title>
+<script>
+window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.innerHTML='<div style="color:#f85149">خطأ في الكود: '+m+' (سطر '+l+')</div>'+e.innerHTML;};
+</script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; }
+  body { background:#0d1117; color:#fff; text-align:center; padding:20px; }
+  h1 { color:#58a6ff; font-size:1.4rem; margin-bottom:6px; }
+  .gps-bar { font-size:.85rem; color:#8b949e; margin-bottom:10px; }
+  .speed-box { background:#161b22; border:2px solid #30363d; border-radius:20px; padding:26px 10px; margin:12px 0; }
+  .speed { font-size:4.5rem; font-weight:800; color:#3fb950; line-height:1.1; }
+  .unit { color:#8b949e; font-size:1.1rem; }
+  .acc { font-size:1.8rem; color:#d29922; font-weight:700; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
+  .stat { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:14px; }
+  .stat b { font-size:1.6rem; color:#58a6ff; display:block; }
+  button { width:100%; padding:16px; font-size:1.2rem; font-weight:700; border:none; border-radius:14px; cursor:pointer; margin:6px 0; }
+  #startBtn { background:#238636; color:#fff; }
+  #stopBtn  { background:#da3633; color:#fff; display:none; }
+  .log { background:#161b22; border-radius:12px; padding:12px; max-height:180px; overflow:auto; text-align:right; font-size:.85rem; color:#8b949e; margin-top:10px; }
+  .rec { color:#f85149; animation:blink 1s infinite; }
+  @keyframes blink { 50%{opacity:.3} }
+</style>
+</head>
+<body>
+<h1>🏃 Sprint Meter</h1>
+<div id="status" class="unit">جاهز — اضغط ابدأ</div>
+<div id="gpsAcc" class="gps-bar">دقة الإشارة: في انتظار البدء...</div>
+
+<div class="speed-box">
+  <div class="speed" id="speed">0.0</div>
+  <div class="unit">كم/ساعة</div>
+  <div style="margin-top:10px">التسارع: <span class="acc" id="accel">0.00</span> <span class="unit">م/ث²</span></div>
+</div>
+
+<div class="stats">
+  <div class="stat"><b id="topSpeed">0.0</b>أقصى سرعة (كم/س)</div>
+  <div class="stat"><b id="dist">0</b>المسافة (م)</div>
+  <div class="stat"><b id="t30">--</b>زمن 0-30م (ث)</div>
+  <div class="stat"><b id="avgAcc">0.00</b>متوسط تسارع 0-30م</div>
+</div>
+
+<button id="startBtn">▶ ابدأ الجري</button>
+<button id="stopBtn">⏹ إيقاف</button>
+<div class="log" id="log"></div>
+
+<script>
+let watchId=null, running=false, wakeLock=null;
+let prevPos=null, prevTime=0, prevSpeed=0, smoothAcc=0;
+let totalDist=0, topSpeed=0, t30=null, startT=null, runDist=0, started=false;
+
+const $=id=>document.getElementById(id);
+
+async function getLock(){
+  try { if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+}
+// الشاشة بتفقد القفل لو التطبيق راح للخلفية، فنطلبه تاني
+document.addEventListener('visibilitychange',()=>{ if(running && document.visibilityState==='visible') getLock(); });
+
+async function start(){
+  if(!navigator.geolocation){ alert("الجهاز لا يدعم GPS"); return; }
+  running=true; resetUI();
+  $("startBtn").style.display="none";
+  $("stopBtn").style.display="block";
+  $("status").innerHTML='<span class="rec">● جاري البحث عن الأقمار الصناعية...</span>';
+  await getLock();
+  const opt={enableHighAccuracy:true, timeout:30000, maximumAge:0};
+  watchId=navigator.geolocation.watchPosition(update, err, opt);
+}
+
+function update(p){
+  if(!running) return;
+  const t=p.timestamp/1000;
+  const pos={lat:p.coords.latitude, lon:p.coords.longitude};
+  const acc=Math.round(p.coords.accuracy);
+
+  $("status").innerHTML='<span class="rec">● تسجيل نشط</span>';$("gpsAcc").textContent=`دقة الإشارة: ±${acc} متر ${acc<=15 ? '✅ ممتازة' : '⚠️ ضعيفة'}`;
+
+  // تجاهل القراءات غير الدقيقة جداً
+  if(acc > 35) return;
+
+  if(prevPos){
+    const dt=t-prevTime;
+    if(dt < 0.2) return;
+    const d=haversine(prevPos,pos);
+
+    // سرعة GPS المباشرة لو متاحة، وإلا من المسافة
+    let v = (p.coords.speed !== null && p.coords.speed >= 0) ? p.coords.speed : (d/dt);
+    if(v < 0.4) v = 0; // تصفير اهتزاز الوقوف
+
+    // تسارع مُنعّم (متوسط متحرك) عشان القراءة ما تقفزش
+    const raw=(v - prevSpeed)/dt;
+    smoothAcc = 0.5*smoothAcc + 0.5*raw;
+
+    // المسافة من السرعة × الزمن (أنعم من فروق إحداثيات GPS)
+    const step = (v + prevSpeed)/2 * dt;
+    totalDist += step;
+    topSpeed = Math.max(topSpeed, v);
+
+    // بداية الانطلاق: أول قراءة سرعتها فوق 0.8 م/ث. البداية الفعلية = آخر قراءة وقوف
+    if(!started && v > 0.8){ started=true; startT = prevTime; runDist = (v + prevSpeed)/2 * dt; }
+    else if(started && t30 === null){
+      const before = runDist;
+      runDist += step;
+      if(runDist >= 30){
+        // نحسب لحظة عبور الـ30م بالتقسيم الخطي بين آخر قراءتين
+        const frac = (30 - before)/(runDist - before);
+        const tc = prevTime + frac*dt;
+        const el = tc - startT;
+        t30 = el;
+        const a30 = (2*30)/(el*el);
+        $("t30").textContent = el.toFixed(2);
+        $("avgAcc").textContent = a30.toFixed(2);
+        log(`✅ قطعت 30م في ${el.toFixed(2)}ث — متوسط تسارع تقريبي ${a30.toFixed(2)} م/ث² (الدقة ± نص ثانية تقريباً)`);
+      }
+    }
+
+    $("speed").textContent = (v * 3.6).toFixed(1);
+    $("accel").textContent = smoothAcc.toFixed(2);
+    $("topSpeed").textContent = (topSpeed * 3.6).toFixed(1);
+    $("dist").textContent = totalDist.toFixed(0);
+    prevSpeed = v;
+  }
+  prevPos=pos; prevTime=t;
+}
+
+function haversine(a,b){
+  const R=6371000, rad=x=>x*Math.PI/180;
+  const dLat=rad(b.lat-a.lat), dLon=rad(b.lon-a.lon);
+  const h=Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+
+function stop(){
+  running=false;
+  if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+  watchId=null;
+  if(wakeLock){ wakeLock.release(); wakeLock=null; }
+  $("startBtn").style.display="block";
+  $("stopBtn").style.display="none";
+  $("status").textContent="تم الإيقاف";
+  log(`🏁 النتيجة: أقصى سرعة ${(topSpeed*3.6).toFixed(1)} كم/س | المسافة ${totalDist.toFixed(0)}م`);
+}
+
+function resetUI(){
+  prevPos=null; prevTime=0; prevSpeed=0; smoothAcc=0;
+  totalDist=0; topSpeed=0; t30=null; startT=null; runDist=0; started=false;
+  $("speed").textContent="0.0"; $("accel").textContent="0.00";
+  $("topSpeed").textContent="0.0"; $("dist").textContent="0";
+  $("t30").textContent="--"; $("avgAcc").textContent="0.00";
+}
+
+function log(msg){
+  const el=$("log");
+  el.innerHTML=`<div>${new Date().toLocaleTimeString('ar')} — ${msg}</div>`+el.innerHTML;
+}
+
+function err(e){
+  const msgs={1:"تم رفض إذن الموقع. اسمح بالموقع من إعدادات المتصفح", 2:"الإشارة غير متوفرة (اخرج لمكان مفتوح)", 3:"انتهى وقت البحث عن GPS"};
+  log("⚠ " + (msgs[e.code] || e.message));
+  if(e.code===1){ stop(); }
+}
+
+document.getElementById("startBtn").addEventListener("click", start);
+document.getElementById("stopBtn").addEventListener("click", stop);
+(function(){
+  var n=document.getElementById("gpsAcc");
+  var proto=location.protocol;
+  if(!window.isSecureContext && proto!=="file:") n.textContent="تنبيه: الصفحة مش https، الـ GPS ممكن ميشتغلش";
+  else n.textContent="دقة الإشارة: في انتظار البدء... ("+(proto==="file:"?"ملف محلي":"https")+")";
+})();
+</script>
+</body>
+</html>
