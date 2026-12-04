@@ -2,41 +2,58 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d6001c">
 <title>Sprint Meter — قياس سرعة الجري</title>
 <script>
-window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.innerHTML='<div style="color:#f85149">خطأ في الكود: '+m+' (سطر '+l+')</div>'+e.innerHTML;};
+window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.innerHTML='<div style="color:#ff8080">خطأ في الكود: '+m+' (سطر '+l+')</div>'+e.innerHTML;};
 </script>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; }
-  body { background:#0d1117; color:#fff; text-align:center; padding:20px; }
-  h1 { color:#58a6ff; font-size:1.4rem; margin-bottom:6px; }
-  .gps-bar { font-size:.85rem; color:#8b949e; margin-bottom:10px; }
-  .speed-box { background:#161b22; border:2px solid #30363d; border-radius:20px; padding:26px 10px; margin:12px 0; }
-  .speed { font-size:4.5rem; font-weight:800; color:#3fb950; line-height:1.1; }
-  .unit { color:#8b949e; font-size:1.1rem; }
-  .acc { font-size:1.8rem; color:#d29922; font-weight:700; }
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
-  .stat { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:14px; }
-  .stat b { font-size:1.6rem; color:#58a6ff; display:block; }
-  button { width:100%; padding:16px; font-size:1.2rem; font-weight:700; border:none; border-radius:14px; cursor:pointer; margin:6px 0; }
-  #startBtn { background:#238636; color:#fff; }
-  #stopBtn  { background:#da3633; color:#fff; display:none; }
-  .log { background:#161b22; border-radius:12px; padding:12px; max-height:180px; overflow:auto; text-align:right; font-size:.85rem; color:#8b949e; margin-top:10px; }
-  .rec { color:#f85149; animation:blink 1s infinite; }
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; -webkit-tap-highlight-color:transparent; }
+  body { background:#0c3317 repeating-linear-gradient(0deg,#0f3d1a 0 60px,#0c3316 60px 120px); color:#fff; text-align:center; min-height:100vh; max-width:480px; margin:0 auto; padding:0 16px 28px; }
+  h1 { font-size:1.05rem; background:#d6001c; margin:0 -16px; padding:18px 0 12px; border-bottom:4px solid #000; }
+  #status { margin-top:10px; min-height:1.3em; color:#e5e5e5; font-size:.95rem; }
+  .gps-bar { font-size:.8rem; color:#cfe8d5; margin:2px 0; }
+  .speed { font-size:clamp(4.5rem,24vw,6.2rem); font-weight:900; line-height:1; margin-top:10px; text-shadow:0 4px 0 #000; font-variant-numeric:tabular-nums; direction:ltr; }
+  .unit { color:#e5e5e5; font-size:.95rem; margin-bottom:6px; }
+  .acc { font-size:.95rem; }
+  .acc b { color:#ff6a78; font-size:1.3rem; font-variant-numeric:tabular-nums; direction:ltr; display:inline-block; }
+  .lane { position:relative; height:104px; margin:14px 0 6px; border:3px solid #fff; border-radius:8px; background:rgba(0,0,0,.3); direction:ltr; overflow:hidden; }
+  .lane .m { position:absolute; top:0; bottom:0; border-left:2px dashed #fff9; font-size:.7rem; padding:3px 4px; }
+  .lane .m.end { border:0; right:0; border-right:3px solid #fff; }
+  .lane .trail { position:absolute; left:0; top:48px; height:10px; width:0; background:linear-gradient(90deg,transparent,#ff3b4e);  }
+  .lane .runner { position:absolute; left:0; top:36px; font-size:1.9rem;  }
+  .laneTxt { font-size:.85rem; color:#ddd; margin-bottom:4px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+  .stat { background:rgba(0,0,0,.65); border:2px solid #fff; border-radius:12px; padding:12px 6px; font-size:.78rem; color:#ddd; }
+  .stat b { font-size:1.5rem; color:#fff; display:block; font-variant-numeric:tabular-nums; direction:ltr; }
+  button { width:100%; padding:16px; font-size:1.2rem; font-weight:900; border-radius:12px; cursor:pointer; margin:6px 0; color:#fff; }
+  #startBtn { background:#d6001c; border:3px solid #fff; }
+  #stopBtn { background:#000; border:3px solid #fff; display:none; }
+  button:active { transform:scale(.98); }
+  .log { background:rgba(0,0,0,.6); border-radius:12px; padding:12px; max-height:150px; overflow:auto; text-align:right; font-size:.8rem; color:#cfe8d5; margin-top:10px; }
+  .rec { color:#ff6a78; animation:blink 1s infinite; }
   @keyframes blink { 50%{opacity:.3} }
 </style>
 </head>
 <body>
-<h1>🏃 Sprint Meter</h1>
-<div id="status" class="unit">جاهز — اضغط ابدأ</div>
+<h1>⚽ Sprint Meter · ملعب الجري</h1>
+<div id="status">جاهز — اضغط ابدأ</div>
 <div id="gpsAcc" class="gps-bar">دقة الإشارة: في انتظار البدء...</div>
 
-<div class="speed-box">
-  <div class="speed" id="speed">0.0</div>
-  <div class="unit">كم/ساعة</div>
-  <div style="margin-top:10px">التسارع: <span class="acc" id="accel">0.00</span> <span class="unit">م/ث²</span></div>
+<div class="speed" id="speed">0.0</div>
+<div class="unit">كم/ساعة</div>
+<div class="acc">التسارع: <b id="accel">0.00</b> م/ث²</div>
+
+<div class="lane">
+  <div class="m" style="left:0">0م</div>
+  <div class="m" style="left:33.3%">10م</div>
+  <div class="m" style="left:66.6%">20م</div>
+  <div class="m end">30م</div>
+  <div class="trail" id="trail"></div>
+  <div class="runner" id="runner">🏃</div>
 </div>
+<div class="laneTxt" id="laneTxt">المسافة من الانطلاق: 0 م من 30 م</div>
 
 <div class="stats">
   <div class="stat"><b id="topSpeed">0.0</b>أقصى سرعة (كم/س)</div>
@@ -51,10 +68,32 @@ window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.inner
 
 <script>
 let watchId=null, running=false, wakeLock=null;
-let prevPos=null, prevTime=0, prevSpeed=0, smoothAcc=0;
+let prevPos=null, prevTime=0, prevSpeed=0, smoothAcc=0, kf=null;
 let totalDist=0, topSpeed=0, t30=null, startT=null, runDist=0, started=false;
 
 const $=id=>document.getElementById(id);
+
+// فلتر كالمان لتنعيم السرعة: بيثق في القراءات الدقيقة أكتر من الضعيفة
+function makeFilter(){ return {x:null, P:4, h:[]}; }
+function filterStep(f, z, acc, dt){
+  if(f.x===null){ f.x=z; f.P=1; return f.x; }
+  const Q = 2.0*dt;                                  // أقصى تغير طبيعي في السرعة (الجري بيسرّع بسرعة)
+  const sd = 0.6 + 0.06*Math.min(acc,35);          // عدم اليقين في القراءة حسب دقة الإشارة
+  const R = sd*sd;
+  f.P += Q;
+  const K = f.P/(f.P+R);
+  f.x += K*(z-f.x);
+  f.P *= (1-K);
+  return f.x;
+}
+
+function setLane(m){
+  const p=Math.max(0,Math.min(m,30))/30*100;
+  $("runner").style.left="calc("+p+"% - "+(p/100*28)+"px)";
+  $("trail").style.width=p+"%";
+  $("laneTxt").textContent="المسافة من الانطلاق: "+Math.min(m,30).toFixed(0)+" م من 30 م";
+}
+
 
 async function getLock(){
   try { if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
@@ -64,7 +103,7 @@ document.addEventListener('visibilitychange',()=>{ if(running && document.visibi
 
 async function start(){
   if(!navigator.geolocation){ alert("الجهاز لا يدعم GPS"); return; }
-  running=true; resetUI();
+  running=true; resetUI(); kf=makeFilter();
   $("startBtn").style.display="none";
   $("stopBtn").style.display="block";
   $("status").innerHTML='<span class="rec">● جاري البحث عن الأقمار الصناعية...</span>';
@@ -90,12 +129,21 @@ function update(p){
     const d=haversine(prevPos,pos);
 
     // سرعة GPS المباشرة لو متاحة، وإلا من المسافة
-    let v = (p.coords.speed !== null && p.coords.speed >= 0) ? p.coords.speed : (d/dt);
-    if(v < 0.4) v = 0; // تصفير اهتزاز الوقوف
+    let z = (p.coords.speed !== null && p.coords.speed >= 0) ? p.coords.speed : (d/dt);
+    // تجاهل القفزات المستحيلة (أكتر من 12 م/ث² يعني خطأ GPS)
+    if(kf.x!==null && Math.abs(z-kf.x)/dt > 12){ prevPos=pos; prevTime=t; return; }
+    // وسيط آخر 3 قراءات يشيل القراءات الشاذة (الهبوط المفاجئ)
+    kf.h.push(z); if(kf.h.length>3) kf.h.shift();
+    const zm = kf.h.slice().sort((a,b)=>a-b)[Math.floor(kf.h.length/2)];
+    let v = filterStep(kf, zm, acc, dt);
+    if(v < 0.35) v = 0;       // تصفير اهتزاز الوقوف
+    // لو التغير صغير جداً (اهتزاز) نثبت القراءة
+    if(Math.abs(v-prevSpeed) < 0.06) v = prevSpeed;
 
-    // تسارع مُنعّم (متوسط متحرك) عشان القراءة ما تقفزش
+    // تسارع مُنعّم
     const raw=(v - prevSpeed)/dt;
-    smoothAcc = 0.5*smoothAcc + 0.5*raw;
+    smoothAcc = 0.7*smoothAcc + 0.3*raw;
+    if(Math.abs(smoothAcc) < 0.08 && v===prevSpeed) smoothAcc = 0;
 
     // المسافة من السرعة × الزمن (أنعم من فروق إحداثيات GPS)
     const step = (v + prevSpeed)/2 * dt;
@@ -120,7 +168,7 @@ function update(p){
       }
     }
 
-    $("speed").textContent = (v * 3.6).toFixed(1);
+    $("speed").textContent = (v * 3.6).toFixed(1); setLane(t30!==null?30:(started?runDist:0));
     $("accel").textContent = smoothAcc.toFixed(2);
     $("topSpeed").textContent = (topSpeed * 3.6).toFixed(1);
     $("dist").textContent = totalDist.toFixed(0);
@@ -148,9 +196,9 @@ function stop(){
 }
 
 function resetUI(){
-  prevPos=null; prevTime=0; prevSpeed=0; smoothAcc=0;
+  prevPos=null; prevTime=0; prevSpeed=0; smoothAcc=0; kf=makeFilter();
   totalDist=0; topSpeed=0; t30=null; startT=null; runDist=0; started=false;
-  $("speed").textContent="0.0"; $("accel").textContent="0.00";
+  $("speed").textContent="0.0"; setLane(0); $("accel").textContent="0.00";
   $("topSpeed").textContent="0.0"; $("dist").textContent="0";
   $("t30").textContent="--"; $("avgAcc").textContent="0.00";
 }
@@ -176,4 +224,4 @@ document.getElementById("stopBtn").addEventListener("click", stop);
 })();
 </script>
 </body>
-</html>
+ </html>
