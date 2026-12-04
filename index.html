@@ -3,47 +3,296 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d6001c">
+<meta name="theme-color" content="#040918">
 <title>Sprint Meter — قياس سرعة الجري</title>
 <script>
 window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.innerHTML='<div style="color:#ff8080">خطأ في الكود: '+m+' (سطر '+l+')</div>'+e.innerHTML;};
 </script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; -webkit-tap-highlight-color:transparent; }
-  body { background:#0c3317 repeating-linear-gradient(0deg,#0f3d1a 0 60px,#0c3316 60px 120px); color:#fff; text-align:center; min-height:100vh; max-width:480px; margin:0 auto; padding:0 16px 28px; }
-  h1 { font-size:1.05rem; background:#d6001c; margin:0 -16px; padding:18px 0 12px; border-bottom:4px solid #000; }
-  #status { margin-top:10px; min-height:1.3em; color:#e5e5e5; font-size:.95rem; }
-  .gps-bar { font-size:.8rem; color:#cfe8d5; margin:2px 0; }
-  .speed { font-size:clamp(4.5rem,24vw,6.2rem); font-weight:900; line-height:1; margin-top:10px; text-shadow:0 4px 0 #000; font-variant-numeric:tabular-nums; direction:ltr; }
-  .unit { color:#e5e5e5; font-size:.95rem; margin-bottom:6px; }
-  .acc { font-size:.95rem; }
-  .acc b { color:#ff6a78; font-size:1.3rem; font-variant-numeric:tabular-nums; direction:ltr; display:inline-block; }
-  .lane { position:relative; height:104px; margin:14px 0 6px; border:3px solid #fff; border-radius:8px; background:rgba(0,0,0,.3); direction:ltr; overflow:hidden; }
-  .lane .m { position:absolute; top:0; bottom:0; border-left:2px dashed #fff9; font-size:.7rem; padding:3px 4px; }
-  .lane .m.end { border:0; right:0; border-right:3px solid #fff; }
-  .lane .trail { position:absolute; left:0; top:48px; height:10px; width:0; background:linear-gradient(90deg,transparent,#ff3b4e);  }
-  .lane .runner { position:absolute; left:0; top:36px; font-size:1.9rem;  }
-  .laneTxt { font-size:.85rem; color:#ddd; margin-bottom:4px; }
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
-  .stat { background:rgba(0,0,0,.65); border:2px solid #fff; border-radius:12px; padding:12px 6px; font-size:.78rem; color:#ddd; }
-  .stat b { font-size:1.5rem; color:#fff; display:block; font-variant-numeric:tabular-nums; direction:ltr; }
-  button { width:100%; padding:16px; font-size:1.2rem; font-weight:900; border-radius:12px; cursor:pointer; margin:6px 0; color:#fff; }
-  #startBtn { background:#d6001c; border:3px solid #fff; }
-  #stopBtn { background:#000; border:3px solid #fff; display:none; }
-  button:active { transform:scale(.98); }
-  .log { background:rgba(0,0,0,.6); border-radius:12px; padding:12px; max-height:150px; overflow:auto; text-align:right; font-size:.8rem; color:#cfe8d5; margin-top:10px; }
+  html { background:#040918; }
+  body {
+    background:#040918;
+    color:#fff; text-align:center; min-height:100vh; max-width:480px; margin:0 auto; padding:0 16px 30px;
+    position:relative; overflow-x:hidden;
+  }
+  /* ===== الخلفية: سماء + مباني + خطوط تراك مضيئة ===== */
+  #bg { position:fixed; inset:0; width:100%; height:100%; z-index:-1; }
+  .content { position:relative; z-index:1; }
+
+  /* ===== الهيدر ===== */
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 2px 6px; direction:ltr; }
+  .icon-btn {
+    width:44px; height:44px; border-radius:50%; border:1.5px solid #3d5a9e;
+    background:radial-gradient(circle at 50% 30%, #14264e, #081230);
+    box-shadow:0 0 12px #2f5bff44; display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .icon-btn:active { transform:scale(.93); }
+  header h1 { font-size:1.18rem; font-weight:800; color:#fff; text-shadow:0 0 16px #4d8dffcc; display:flex; align-items:center; gap:8px; }
+  #gpsPill {
+    display:flex; align-items:center; gap:6px; direction:ltr;
+    border:1.5px solid #3d7bff; border-radius:999px; padding:6px 12px;
+    font-size:.72rem; font-weight:800; color:#bcd6ff; background:#0a1836e6;
+    box-shadow:0 0 14px #2f6bff55, inset 0 0 10px #2f6bff33;
+  }
+  #gpsPill .bars { display:flex; align-items:flex-end; gap:2px; height:12px; }
+  #gpsPill .bars i { width:3px; border-radius:1px; background:#33415e; }
+  #gpsPill .bars i:nth-child(1){height:4px} #gpsPill .bars i:nth-child(2){height:7px}
+  #gpsPill .bars i:nth-child(3){height:10px} #gpsPill .bars i:nth-child(4){height:12px}
+  #gpsPill.q2 .bars i:nth-child(-n+1){background:#2bff7d}
+  #gpsPill.q3 .bars i:nth-child(-n+2){background:#2bff7d}
+  #gpsPill.q4 .bars i:nth-child(-n+3){background:#2bff7d}
+  #gpsPill.q5 .bars i{background:#2bff7d}
+  #gpsPill.bad { border-color:#ff4d5e; color:#ffb3ba; }
+  #gpsPill.bad .bars i { background:#ff4d5e !important; }
+  #status { margin-top:6px; min-height:1.3em; color:#c7d6f5; font-size:.92rem; text-shadow:0 0 10px #3b82f655; }
+  .gps-line { font-size:.72rem; color:#7e95c4; margin:1px 0 2px; }
+
+  /* ===== العداد ===== */
+  .gauge-wrap { position:relative; width:min(92vw,370px); margin:2px auto 0; filter:drop-shadow(0 6px 30px #1d4ed833); }
+  .gauge-wrap svg { display:block; width:100%; height:auto; }
+  .gauge-center { position:absolute; left:0; right:0; top:0; bottom:0; display:flex; flex-direction:column; justify-content:center; align-items:center; padding-top:15%; pointer-events:none; }
+  .gauge-center .runsvg { width:54px; height:54px; margin-bottom:-2px; margin-top:26px; }
+  .gauge-center .spd {
+    font-size:clamp(3.6rem,18vw,4.8rem); font-weight:900; line-height:1.02;
+    color:#fff; text-shadow:0 0 8px #fff, 0 0 26px #3f8dff, 0 0 60px #2f6bff;
+    font-variant-numeric:tabular-nums; direction:ltr;
+  }
+  .gauge-center .unit { color:#8db8ff; font-size:.92rem; font-weight:700; text-shadow:0 0 10px #3b82f6; }
+
+  /* ===== الكروت ===== */
+  .cards { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin:8px 0 0; direction:ltr; }
+  .card {
+    position:relative; border-radius:18px; padding:12px 4px 10px;
+    font-size:.72rem; font-weight:700;
+    background:linear-gradient(180deg,#0c1b3cf2,#070f27f2);
+  }
+  .card .ic { display:block; margin:0 auto 3px; }
+  .card b { display:block; font-size:1.5rem; color:#fff; font-variant-numeric:tabular-nums; direction:ltr; }
+  .card .u { font-size:.66rem; font-weight:600; }
+  .card.blue { border:1.5px solid #2f6bff; box-shadow:0 0 16px #2f6bff66, inset 0 0 22px #2f6bff2e; color:#9db9ff; }
+  .card.blue b { text-shadow:0 0 12px #3f8dff; }
+  .card.teal { border:1.5px solid #19e3b1; box-shadow:0 0 16px #19e3b166, inset 0 0 22px #19e3b12e; color:#8ff2d8; }
+  .card.teal b { text-shadow:0 0 12px #19e3b1; }
+  .card.gold {
+    border:2px solid #ffc93c; color:#ffd75e;
+    box-shadow:0 0 20px #ffb30077, inset 0 0 24px #ffb3002e;
+    background:linear-gradient(180deg,#221a04f2,#100b02f2);
+  }
+  .card.gold b { text-shadow:0 0 14px #ffc93c; }
+  .card.gold .crown { position:absolute; top:-15px; left:50%; transform:translateX(-50%); filter:drop-shadow(0 0 6px #ffc93c); }
+  .card.gold .laurels { display:flex; justify-content:center; gap:6px; align-items:center; }
+
+  .t30card {
+    margin-top:12px; border-radius:18px; padding:10px 8px 12px; position:relative;
+    background:linear-gradient(180deg,#241a05f2,#120d02f2);
+    border:2px solid #ffc93c;
+    box-shadow:0 0 22px #ffb30066, inset 0 0 26px #ffb3002e;
+    color:#ffd75e; font-size:.88rem; font-weight:800;
+  }
+  .t30card b { display:block; font-size:2.4rem; color:#fff; font-variant-numeric:tabular-nums; direction:ltr; text-shadow:0 0 18px #ffc93c; line-height:1.1; }
+  .t30card .u { font-size:.75rem; color:#e8c55c; }
+
+  /* ===== حارة الـ 30 متر ===== */
+  .lane { position:relative; height:60px; margin:12px 0 4px; border:1.5px solid #2b4a8f; border-radius:12px; background:#071027cc; direction:ltr; overflow:hidden; box-shadow:0 0 14px #1d4ed833 inset; }
+  .lane .m { position:absolute; top:0; bottom:0; border-left:1px dashed #3b82f655; font-size:.62rem; padding:3px 4px; color:#7d94c9; }
+  .lane .m.end { border:0; right:0; border-right:2px solid #2bff7d; color:#4ade80; }
+  .lane .trail { position:absolute; left:0; top:34px; height:8px; width:0; background:linear-gradient(90deg,transparent,#3b82f6,#22d3ee); border-radius:4px; box-shadow:0 0 12px #22d3ee; }
+  .lane .runner { position:absolute; left:0; top:18px; width:26px; height:26px; }
+  .laneTxt { font-size:.76rem; color:#8fa8d8; margin-bottom:4px; }
+
+  /* ===== المدة ===== */
+  .dur {
+    direction:ltr;
+    margin-top:8px; border-radius:999px; padding:8px 18px;
+    display:flex; align-items:center; justify-content:center; gap:12px;
+    background:linear-gradient(180deg,#170b35ee,#0b0620ee);
+    border:1.5px solid #8b5cf6; box-shadow:0 0 18px #8b5cf666, inset 0 0 20px #8b5cf633;
+    color:#cdb4fd;
+  }
+  .dur .lbl { font-size:.72rem; font-weight:700; }
+  .dur b { font-size:1.6rem; color:#fff; font-variant-numeric:tabular-nums; direction:ltr; text-shadow:0 0 14px #a855f7; }
+
+  /* ===== الأزرار ===== */
+  .btns { display:flex; gap:18px; justify-content:center; align-items:center; margin-top:18px; direction:ltr; }
+  .rbtn {
+    width:76px; height:76px; border-radius:50%; cursor:pointer; color:#cfe0ff;
+    background:radial-gradient(circle at 50% 28%, #15264f, #070f26);
+    border:2px solid #2b4a8f; box-shadow:0 0 16px #1d4ed855, inset 0 0 14px #1d4ed833;
+    font-size:.72rem; font-weight:800; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  }
+  .rbtn:active { transform:scale(.93); }
+  #pauseBtn {
+    width:104px; height:104px; font-size:.88rem; color:#fff;
+    border:3px solid #3f8dff; background:radial-gradient(circle at 50% 28%, #1d55d8, #0a1c44);
+    box-shadow:0 0 34px #3b82f6aa, inset 0 0 18px #3b82f655;
+  }
+  #startBtn {
+    width:100%; padding:17px; font-size:1.25rem; font-weight:900; border-radius:18px; cursor:pointer; color:#fff;
+    background:linear-gradient(180deg,#2f6bff,#123ea0);
+    border:2px solid #7db4ff; box-shadow:0 0 26px #3b82f690, inset 0 0 14px #7db4ff44; margin-top:18px;
+    text-shadow:0 0 10px #fff;
+  }
+  #startBtn:active { transform:scale(.98); }
+  .hidden { display:none !important; }
+
+  .log { display:none; background:#081230cc; border:1px solid #1e3a8a66; border-radius:12px; padding:10px; max-height:130px; overflow:auto; text-align:right; font-size:.72rem; color:#8fa8d8; margin-top:14px; }
+  .log.open { display:block; }
   .rec { color:#ff6a78; animation:blink 1s infinite; }
   @keyframes blink { 50%{opacity:.3} }
 </style>
 </head>
 <body>
-<h1>⚽ Sprint Meter · ملعب الجري</h1>
-<div id="status">جاهز — اضغط ابدأ</div>
-<div id="gpsAcc" class="gps-bar">دقة الإشارة: في انتظار البدء...</div>
 
-<div class="speed" id="speed">0.0</div>
-<div class="unit">كم/ساعة</div>
-<div class="acc">التسارع: <b id="accel">0.00</b> م/ث²</div>
+<!-- الخلفية -->
+<svg id="bg" viewBox="0 0 480 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="skyGlow" cx="50%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#12295e"/>
+      <stop offset="55%" stop-color="#0a173a"/>
+      <stop offset="100%" stop-color="#040918"/>
+    </radialGradient>
+    <linearGradient id="trackGlow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1e6bff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#3fa9ff" stop-opacity=".8"/>
+      <stop offset="100%" stop-color="#1e6bff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="bgBlur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <rect width="480" height="900" fill="url(#skyGlow)"/>
+  <!-- خطوط تراك منحنية مضيئة -->
+  <g fill="none" stroke="url(#trackGlow)" filter="url(#bgBlur)">
+    <path d="M -30 250 C 120 210, 300 300, 510 240" stroke-width="3"/>
+    <path d="M -30 300 C 140 260, 320 350, 510 290" stroke-width="2" opacity=".7"/>
+    <path d="M -30 200 C 120 170, 320 250, 510 190" stroke-width="2" opacity=".5"/>
+    <path d="M -30 380 C 160 340, 340 420, 510 370" stroke-width="2" opacity=".35"/>
+  </g>
+  <!-- مباني شمال -->
+  <g fill="#101f47">
+    <rect x="0" y="330" width="26" height="220"/><rect x="30" y="380" width="20" height="170"/>
+    <rect x="8" y="300" width="14" height="30"/><rect x="54" y="350" width="24" height="200"/>
+    <rect x="62" y="320" width="8" height="30"/><rect x="82" y="410" width="16" height="140"/>
+  </g>
+  <!-- مباني يمين -->
+  <g fill="#101f47">
+    <rect x="452" y="320" width="28" height="230"/><rect x="428" y="380" width="20" height="170"/>
+    <rect x="458" y="290" width="12" height="30"/><rect x="400" y="360" width="22" height="190"/>
+    <rect x="408" y="330" width="8" height="30"/><rect x="382" y="420" width="14" height="130"/>
+  </g>
+  <!-- شبابيك مضيئة -->
+  <g fill="#ffd76a" opacity=".8">
+    <rect x="6" y="350" width="3" height="4"/><rect x="14" y="380" width="3" height="4"/><rect x="36" y="410" width="3" height="4"/>
+    <rect x="60" y="380" width="3" height="4"/><rect x="68" y="420" width="3" height="4"/><rect x="86" y="440" width="3" height="4"/>
+    <rect x="458" y="350" width="3" height="4"/><rect x="466" y="390" width="3" height="4"/><rect x="434" y="410" width="3" height="4"/>
+    <rect x="406" y="390" width="3" height="4"/><rect x="388" y="450" width="3" height="4"/>
+  </g>
+  <g fill="#6fc3ff" opacity=".65">
+    <rect x="10" y="420" width="3" height="4"/><rect x="42" y="440" width="3" height="4"/><rect x="64" y="460" width="3" height="4"/>
+    <rect x="462" y="420" width="3" height="4"/><rect x="430" y="450" width="3" height="4"/><rect x="410" y="430" width="3" height="4"/>
+  </g>
+  <!-- تراك الملعب تحت -->
+  <g fill="none" stroke="#1e6bff" filter="url(#bgBlur)">
+    <path d="M -60 830 A 320 130 0 0 1 540 830" stroke-width="3" opacity=".7"/>
+    <path d="M -60 870 A 380 170 0 0 1 540 870" stroke-width="2.5" opacity=".5"/>
+    <path d="M -60 910 A 440 210 0 0 1 540 910" stroke-width="2" opacity=".35"/>
+    <path d="M -60 790 A 270 100 0 0 1 540 790" stroke-width="2" opacity=".45"/>
+  </g>
+  <ellipse cx="240" cy="895" rx="330" ry="120" fill="#08122e" opacity=".8"/>
+</svg>
+
+<div class="content">
+
+<header>
+  <button class="icon-btn" id="gearBtn" aria-label="السجل">
+    <svg width="22" height="22" viewBox="0 0 48 48" fill="none" stroke="#cfe0ff" stroke-width="4" stroke-linecap="round">
+      <circle cx="24" cy="24" r="8"/>
+      <path d="M24 5v6M24 37v6M5 24h6M37 24h6M11 11l4.5 4.5M32.5 32.5L37 37M37 11l-4.5 4.5M15.5 32.5L11 37"/><circle cx="24" cy="24" r="13" stroke-width="3.5"/>
+    </svg>
+  </button>
+  <h1>
+    <svg width="26" height="26" viewBox="0 0 100 100">
+      <g stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M55 32 L45 52"/><path d="M45 52 L61 63 L56 86"/><path d="M45 52 L29 61 L19 82"/>
+        <path d="M52 36 L68 44 L82 35"/><path d="M52 36 L38 45 L26 38"/>
+      </g>
+      <circle cx="64" cy="21" r="9" fill="#fff"/>
+    </svg>
+    مقياس سرعة الجري
+  </h1>
+  <div id="gpsPill">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="#2bff7d"><path d="M12 2C8 2 5 5.1 5 9c0 5 7 13 7 13s7-8 7-13c0-3.9-3-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+    <span>GPS</span><span class="bars"><i></i><i></i><i></i><i></i></span>
+  </div>
+</header>
+
+<div id="status">جاهز — اضغط ابدأ</div>
+<div id="gpsAcc" class="gps-line">دقة الإشارة: في انتظار البدء...</div>
+
+<div class="gauge-wrap">
+  <svg viewBox="0 0 360 276" id="gaugeSvg">
+    <defs>
+      <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <linearGradient id="runGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#7ec8ff"/><stop offset="100%" stop-color="#2f6bff"/>
+      </linearGradient>
+    </defs>
+    <g id="arcTrack"></g>
+    <g id="arcTicks"></g>
+    <g id="needleG">
+      <path d="M 166.6 75.9 A 95 95 0 0 1 193.2 75.8" fill="none" stroke="#ff9d2e" stroke-width="7" stroke-linecap="round" opacity=".85" filter="url(#glow)"/>
+      <line x1="180" y1="170" x2="180" y2="66" stroke="#ffb14d" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="180" cy="66" r="6" fill="#ffd9a0"/>
+      <circle cx="180" cy="170" r="9" fill="#f8fafc"/>
+    </g>
+  </svg>
+  <div class="gauge-center">
+    <svg class="runsvg" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 10px #3f8dff)">
+      <g opacity=".5" stroke="#7ec8ff" stroke-width="5" stroke-linecap="round">
+        <path d="M6 44 h14"/><path d="M2 56 h16"/><path d="M8 68 h12"/>
+      </g>
+      <g stroke="url(#runGrad)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M55 32 L45 52"/><path d="M45 52 L61 63 L56 86"/><path d="M45 52 L29 61 L19 82"/>
+        <path d="M52 36 L68 44 L82 35"/><path d="M52 36 L38 45 L26 38"/>
+      </g>
+      <circle cx="64" cy="21" r="9" fill="#7ec8ff"/>
+    </svg>
+    <div class="spd" id="speed">0.0</div>
+    <div class="unit">km/h · كم/ساعة</div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card blue">
+    <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="#3fa9ff" style="filter:drop-shadow(0 0 5px #3fa9ff)"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
+    التسارع<b id="accel">0.00</b><span class="u">م/ث²</span>
+  </div>
+  <div class="card gold">
+    <span class="crown">
+      <svg width="26" height="20" viewBox="0 0 26 20"><path d="M1 16 L3 6 L8 11 L13 3 L18 11 L23 6 L25 16 Z" fill="#ffc93c" stroke="#ffdd70" stroke-width="1"/><rect x="1" y="16" width="24" height="3" rx="1" fill="#ffc93c"/></svg>
+    </span>
+    <span class="ic" style="margin-top:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="#ffd75e" style="filter:drop-shadow(0 0 4px #ffd75e)"><path d="M12 1l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 16.9 5.9 19.6l1.4-6.8L2.2 8.1l6.9-.8z"/></svg></span>
+    أفضل سرعة
+    <span class="laurels">
+      <svg width="16" height="26" viewBox="0 0 16 26"><g fill="#ffd75e"><ellipse cx="6" cy="3" rx="4" ry="1.8" transform="rotate(-50 6 3)"/><ellipse cx="4" cy="9" rx="4" ry="1.8" transform="rotate(-70 4 9)"/><ellipse cx="4" cy="15" rx="4" ry="1.8" transform="rotate(-90 4 15)"/><ellipse cx="6" cy="21" rx="4" ry="1.8" transform="rotate(-110 6 21)"/></g></svg>
+      <b id="topSpeed">0.0</b>
+      <svg width="16" height="26" viewBox="0 0 16 26"><g fill="#ffd75e" transform="scale(-1,1) translate(-16,0)"><ellipse cx="6" cy="3" rx="4" ry="1.8" transform="rotate(-50 6 3)"/><ellipse cx="4" cy="9" rx="4" ry="1.8" transform="rotate(-70 4 9)"/><ellipse cx="4" cy="15" rx="4" ry="1.8" transform="rotate(-90 4 15)"/><ellipse cx="6" cy="21" rx="4" ry="1.8" transform="rotate(-110 6 21)"/></g></svg>
+    </span>
+    <span class="u">كم/س</span>
+  </div>
+  <div class="card teal">
+    <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="#19e3b1" style="filter:drop-shadow(0 0 5px #19e3b1)"><path d="M12 2C8 2 5 5.1 5 9c0 5 7 13 7 13s7-8 7-13c0-3.9-3-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span>
+    المسافة<b id="dist">0</b><span class="u">متر</span>
+  </div>
+</div>
+
+<div class="t30card">
+  ⭐ زمن 0–30 متر
+  <b id="t30">--</b>
+  <span class="u">ثانية</span>
+</div>
 
 <div class="lane">
   <div class="m" style="left:0">0م</div>
@@ -51,34 +300,122 @@ window.onerror=function(m,s,l){var e=document.getElementById('log');if(e)e.inner
   <div class="m" style="left:66.6%">20م</div>
   <div class="m end">30م</div>
   <div class="trail" id="trail"></div>
-  <div class="runner" id="runner">🏃</div>
+  <div class="runner" id="runner">
+    <svg width="26" height="26" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 6px #3f8dff)">
+      <g stroke="#bcd6ff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M55 32 L45 52"/><path d="M45 52 L61 63 L56 86"/><path d="M45 52 L29 61 L19 82"/>
+        <path d="M52 36 L68 44 L82 35"/><path d="M52 36 L38 45 L26 38"/>
+      </g>
+      <circle cx="64" cy="21" r="10" fill="#bcd6ff"/>
+    </svg>
+  </div>
 </div>
 <div class="laneTxt" id="laneTxt">المسافة من الانطلاق: 0 م من 30 م</div>
 
-<div class="stats">
-  <div class="stat"><b id="topSpeed">0.0</b>أقصى سرعة (كم/س)</div>
-  <div class="stat"><b id="dist">0</b>المسافة (م)</div>
-  <div class="stat"><b id="t30">--</b>زمن 0-30م (ث)</div>
-  <div class="stat"><b id="avgAcc">0.00</b>متوسط تسارع 0-30م</div>
+<div class="dur">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b18cff" stroke-width="2" style="filter:drop-shadow(0 0 6px #a855f7)">
+    <circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/>
+  </svg>
+  <div><div class="lbl">المدة</div><b id="dur">00:00:00</b></div>
 </div>
 
 <button id="startBtn">▶ ابدأ الجري</button>
-<button id="stopBtn">⏹ إيقاف</button>
+
+<div class="btns hidden" id="runBtns">
+  <button class="rbtn" id="finishBtn">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4c4-2 7 2 12 0v9c-5 2-8-2-12 0" fill="#cfe0ff" stroke="none"/></svg>
+    إنهاء
+  </button>
+  <button class="rbtn" id="pauseBtn">
+    <span id="pauseIc"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg></span>
+    <span id="pauseLbl">إيقاف</span>
+  </button>
+  <button class="rbtn" id="resetBtn">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="2.2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+    إعادة
+  </button>
+</div>
+
 <div class="log" id="log"></div>
 
+</div>
+
 <script>
-let watchId=null, running=false, wakeLock=null;
-let prevPos=null, prevTime=0, prevSpeed=0, smoothAcc=0, kf=null;
+let watchId=null, running=false, paused=false, wakeLock=null;
+let prevPos=null, prevTime=0, prevSpeed=0, prevRaw=0, smoothAcc=0, kf=null;
 let totalDist=0, topSpeed=0, t30=null, startT=null, runDist=0, started=false;
+let lastStandT=0, lastStandPos=null, posHist=[], consec=0, pendingDist=0;
+let durTimer=null, pauseBase=0, pausedAt=0;
 
 const $=id=>document.getElementById(id);
+const GAUGE_MAX=40; // كم/س — أقصى تدريج على العداد
 
-// فلتر كالمان لتنعيم السرعة: بيثق في القراءات الدقيقة أكتر من الضعيفة
+/* ---------- رسم العداد ---------- */
+function polar(cx,cy,r,deg){ const a=(deg)*Math.PI/180; return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; }
+function arcPath(cx,cy,r,a0,a1){
+  const [x0,y0]=polar(cx,cy,r,a0), [x1,y1]=polar(cx,cy,r,a1);
+  const large = (a1-a0)>180 ? 1 : 0;
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+(function buildGauge(){
+  const NS='http://www.w3.org/2000/svg';
+  const track=$('arcTrack'), ticks=$('arcTicks');
+  const A0=135, SWEEP=270, CX=180, CY=170, R=112;
+  // المسار الخلفي الباهت
+  const bg=document.createElementNS(NS,'path');
+  bg.setAttribute('d', arcPath(CX,CY,R,A0,A0+SWEEP));
+  bg.setAttribute('fill','none'); bg.setAttribute('stroke','#101f42');
+  bg.setAttribute('stroke-width','22'); bg.setAttribute('stroke-linecap','round');
+  track.appendChild(bg);
+  // مقاطع ملونة متدرجة: أزرق ← سماوي ← أخضر ← أصفر ← برتقالي ← أحمر
+  const N=48;
+  for(let i=0;i<N;i++){
+    const f0=i/N, f1=(i+1)/N;
+    const hue=215 - 215*f0; // 215 أزرق → 0 أحمر
+    const seg=document.createElementNS(NS,'path');
+    seg.setAttribute('d', arcPath(CX,CY,R,A0+f0*SWEEP,A0+f1*SWEEP));
+    seg.setAttribute('fill','none');
+    seg.setAttribute('stroke',`hsl(${hue} 95% 55%)`);
+    seg.setAttribute('stroke-width','22');
+    seg.setAttribute('filter','url(#glow)');
+    track.appendChild(seg);
+  }
+  // التدريج والأرقام
+  for(let v=0; v<=GAUGE_MAX; v+=5){
+    const ang=A0 + (v/GAUGE_MAX)*SWEEP;
+    const major = v%10===0;
+    const [x0,y0]=polar(CX,CY,R-16,ang), [x1,y1]=polar(CX,CY,R-(major?32:26),ang);
+    const ln=document.createElementNS(NS,'line');
+    ln.setAttribute('x1',x0); ln.setAttribute('y1',y0);
+    ln.setAttribute('x2',x1); ln.setAttribute('y2',y1);
+    ln.setAttribute('stroke', major?'#f1f5ff':'#64748b');
+    ln.setAttribute('stroke-width', major?3:2);
+    ln.setAttribute('stroke-linecap','round');
+    ticks.appendChild(ln);
+    if(major){
+      const [tx,ty]=polar(CX,CY,R-50,ang);
+      const t=document.createElementNS(NS,'text');
+      t.setAttribute('x',tx); t.setAttribute('y',ty+5);
+      t.setAttribute('text-anchor','middle');
+      t.setAttribute('fill','#e8efff'); t.setAttribute('font-size','16'); t.setAttribute('font-weight','800');
+      t.setAttribute('style','filter:drop-shadow(0 0 4px #3f8dff)');
+      t.textContent=v;
+      ticks.appendChild(t);
+    }
+  }
+})();
+function setNeedle(kmh){
+  const f=Math.max(0,Math.min(kmh,GAUGE_MAX))/GAUGE_MAX;
+  // الإبرة مرسومة رأسية (لفوق)؛ الصفر عند أسفل-اليسار والحد الأقصى عند أسفل-اليمين
+  $('needleG').setAttribute('transform','rotate('+(-135 + f*270)+' 180 170)');
+}
+
+/* ---------- فلتر كالمان لعرض السرعة (للعرض فقط، مش للتوقيت) ---------- */
 function makeFilter(){ return {x:null, P:4, h:[]}; }
 function filterStep(f, z, acc, dt){
   if(f.x===null){ f.x=z; f.P=1; return f.x; }
-  const Q = 2.0*dt;                                  // أقصى تغير طبيعي في السرعة (الجري بيسرّع بسرعة)
-  const sd = 0.6 + 0.06*Math.min(acc,35);          // عدم اليقين في القراءة حسب دقة الإشارة
+  const Q = 2.0*dt;
+  const sd = 0.6 + 0.06*Math.min(acc,35);
   const R = sd*sd;
   f.P += Q;
   const K = f.P/(f.P+R);
@@ -89,90 +426,156 @@ function filterStep(f, z, acc, dt){
 
 function setLane(m){
   const p=Math.max(0,Math.min(m,30))/30*100;
-  $("runner").style.left="calc("+p+"% - "+(p/100*28)+"px)";
+  $("runner").style.left="calc("+p+"% - "+(p/100*26)+"px)";
   $("trail").style.width=p+"%";
   $("laneTxt").textContent="المسافة من الانطلاق: "+Math.min(m,30).toFixed(0)+" م من 30 م";
 }
 
+function fmtDur(ms){
+  const s=Math.max(0,Math.floor(ms/1000));
+  const hh=String(Math.floor(s/3600)).padStart(2,'0');
+  const mm=String(Math.floor(s%3600/60)).padStart(2,'0');
+  const ss=String(s%60).padStart(2,'0');
+  return hh+':'+mm+':'+ss;
+}
+function tickDur(){
+  if(!started){ $("dur").textContent="00:00:00"; return; }
+  const now = paused ? pausedAt : Date.now();
+  $("dur").textContent = fmtDur(now - pauseBase - startT*1000);
+}
+
+function gpsQuality(acc){
+  const pill=$("gpsPill");
+  pill.className='';
+  if(acc<=5){ pill.classList.add('q5'); return 'ممتازة ✅'; }
+  if(acc<=10){ pill.classList.add('q4'); return 'جيدة ✅'; }
+  if(acc<=15){ pill.classList.add('q3'); return 'مقبولة ✅'; }
+  if(acc<=20){ pill.classList.add('q3'); return 'ضعيفة ⚠️ مرفوضة'; }
+  pill.classList.add('bad'); return 'سيئة جداً ⛔ مرفوضة';
+}
 
 async function getLock(){
   try { if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
 }
-// الشاشة بتفقد القفل لو التطبيق راح للخلفية، فنطلبه تاني
-document.addEventListener('visibilitychange',()=>{ if(running && document.visibilityState==='visible') getLock(); });
+document.addEventListener('visibilitychange',()=>{ if(running && !paused && document.visibilityState==='visible') getLock(); });
 
 async function start(){
   if(!navigator.geolocation){ alert("الجهاز لا يدعم GPS"); return; }
-  running=true; resetUI(); kf=makeFilter();
-  $("startBtn").style.display="none";
-  $("stopBtn").style.display="block";
+  running=true; paused=false; resetStats();
+  $("startBtn").classList.add("hidden");
+  $("runBtns").classList.remove("hidden");
+  setPauseUI();
   $("status").innerHTML='<span class="rec">● جاري البحث عن الأقمار الصناعية...</span>';
   await getLock();
   const opt={enableHighAccuracy:true, timeout:30000, maximumAge:0};
   watchId=navigator.geolocation.watchPosition(update, err, opt);
+  durTimer=setInterval(tickDur,250);
 }
 
 function update(p){
-  if(!running) return;
+  if(!running || paused) return;
   const t=p.timestamp/1000;
   const pos={lat:p.coords.latitude, lon:p.coords.longitude};
   const acc=Math.round(p.coords.accuracy);
 
-  $("status").innerHTML='<span class="rec">● تسجيل نشط</span>';$("gpsAcc").textContent=`دقة الإشارة: ±${acc} متر ${acc<=15 ? '✅ ممتازة' : '⚠️ ضعيفة'}`;
+  $("status").innerHTML='<span class="rec">● تسجيل نشط</span>';
+  $("gpsAcc").textContent='دقة الإشارة: ±'+acc+' متر — '+gpsQuality(acc);
 
-  // تجاهل القراءات غير الدقيقة جداً
-  if(acc > 35) return;
+  // تجاهل القراءات اللي دقتها أسوأ من 15 متر
+  if(acc > 15) return;
 
   if(prevPos){
     const dt=t-prevTime;
     if(dt < 0.2) return;
-    const d=haversine(prevPos,pos);
 
-    // سرعة GPS المباشرة لو متاحة، وإلا من المسافة
-    let z = (p.coords.speed !== null && p.coords.speed >= 0) ? p.coords.speed : (d/dt);
+    // سجل آخر 4 قراءات (لقياس الإزاحة التراكمية والتفريق بين الحركة والاهتزاز)
+    posHist.push({lat:pos.lat, lon:pos.lon, acc:acc, t:t});
+    if(posHist.length>4) posHist.shift();
+    const oldest=posHist[0];
+    const d=haversine(prevPos,pos);
+    const d3=haversine(oldest,pos);                 // إزاحة خلال آخر ~3 ثواني
+    const acc3=Math.max(acc, oldest.acc);
+    const win=t-oldest.t;                            // عرض النافزة الزمنية
+
+    // سرعة GPS المباشرة (دوبلر) لو متاحة، وإلا متوسط الإزاحة على النافذة كلها
+    // (قسمة d/dt على قراءة واحدة بتطلّع أرقام ضخمة من الاهتزاز — دي كانت مصيبة الـ9.4 وانت واقف)
+    const speedAvail = (p.coords.speed !== null && p.coords.speed >= 0);
+    let z;
+    if(speedAvail){
+      z = p.coords.speed;
+    } else {
+      // بدون دوبلر: سرعة = صافي الإزاحة على النافذة ÷ زمنها، بشرط اتجاه ثابت.
+      // الاهتزاز بيلف حوالين النقطة (المسار طويل والإزاحة صغيرة) فبيتصفّر —
+      // الجري الحقيقي خط شبه مستقيم (الإزاحة ≈ طول المسار)
+      let pathLen = 0;
+      for(let i=1;i<posHist.length;i++) pathLen += haversine(posHist[i-1], posHist[i]);
+      const straight = pathLen > 0 ? d3/pathLen : 0;
+      z = (d3 >= acc3 && straight > 0.6 && win > 0) ? d3/win : 0;
+    }
+
     // تجاهل القفزات المستحيلة (أكتر من 12 م/ث² يعني خطأ GPS)
     if(kf.x!==null && Math.abs(z-kf.x)/dt > 12){ prevPos=pos; prevTime=t; return; }
-    // وسيط آخر 3 قراءات يشيل القراءات الشاذة (الهبوط المفاجئ)
-    kf.h.push(z); if(kf.h.length>3) kf.h.shift();
-    const zm = kf.h.slice().sort((a,b)=>a-b)[Math.floor(kf.h.length/2)];
-    let v = filterStep(kf, zm, acc, dt);
-    if(v < 0.35) v = 0;       // تصفير اهتزاز الوقوف
-    // لو التغير صغير جداً (اهتزاز) نثبت القراءة
+
+    // ===== سرعة العرض =====
+    // مفيش إزاحة تراكمية؟ يبقى أي سرعة مش كبيرة قوي = اهتزاز وقوف، صفّرها
+    let zd = z;
+    if(d3 < acc3 && zd < 4.0) zd = 0;
+    if(zd < 0.85) zd = 0;                          // dead-zone: تحت 3 كم/س = صفر
+    // ميديان آخر 3 قراءات يشيل السبايك المنفرد، وكالمان ينعّم الشكل
+    kf.h.push(zd); if(kf.h.length>3) kf.h.shift();
+    const zmed = kf.h.slice().sort((a,b)=>a-b)[Math.floor(kf.h.length/2)];
+    let v = filterStep(kf, zmed, acc, dt);
+    if(v < 0.5) v = 0;
     if(Math.abs(v-prevSpeed) < 0.06) v = prevSpeed;
 
-    // تسارع مُنعّم
+    // ===== سرعة القياس (للتوقيت والمسافة): خام بلا تنعيم =====
+    let vr = z; if(vr < 0.85) vr = 0;
+    const step = (vr + prevRaw)/2 * dt;
+
+    // تسارع مُنعّم للعرض
     const raw=(v - prevSpeed)/dt;
     smoothAcc = 0.7*smoothAcc + 0.3*raw;
     if(Math.abs(smoothAcc) < 0.08 && v===prevSpeed) smoothAcc = 0;
 
-    // المسافة من السرعة × الزمن (أنعم من فروق إحداثيات GPS)
-    const step = (v + prevSpeed)/2 * dt;
-    totalDist += step;
-    topSpeed = Math.max(topSpeed, v);
-
-    // بداية الانطلاق: أول قراءة سرعتها فوق 0.8 م/ث. البداية الفعلية = آخر قراءة وقوف
-    if(!started && v > 0.8){ started=true; startT = prevTime; runDist = (v + prevSpeed)/2 * dt; }
-    else if(started && t30 === null){
-      const before = runDist;
-      runDist += step;
-      if(runDist >= 30){
-        // نحسب لحظة عبور الـ30م بالتقسيم الخطي بين آخر قراءتين
-        const frac = (30 - before)/(runDist - before);
-        const tc = prevTime + frac*dt;
-        const el = tc - startT;
-        t30 = el;
-        const a30 = (2*30)/(el*el);
-        $("t30").textContent = el.toFixed(2);
-        $("avgAcc").textContent = a30.toFixed(2);
-        log(`✅ قطعت 30م في ${el.toFixed(2)}ث — متوسط تسارع تقريبي ${a30.toFixed(2)} م/ث² (الدقة ± نص ثانية تقريباً)`);
+    // تأكيد الحركة الحقيقية: 3 قراءات ورا بعض فوق 1 م/ث
+    // + إزاحة حقيقية من نقطة الوقوف أكبر من دقة الإشارة (عشان اهتزاز الوقوف ميبدأش التوقيت أبداً)
+    if(!started){
+      if(vr > 1.0){ consec++; pendingDist += step; }
+      else { consec=0; pendingDist=0; lastStandT=t; lastStandPos=pos; }
+      if(consec >= 3 && lastStandPos && haversine(lastStandPos,pos) >= Math.max(acc,3)){
+        started=true; startT=lastStandT; pauseBase=0;
+        runDist=pendingDist; totalDist=pendingDist;
       }
+    } else {
+      totalDist += step;
+      if(t30 === null){
+        const before = runDist;
+        runDist += step;
+        if(runDist >= 30){
+          // لحظة عبور الـ30م بالتقسيم الخطي بين آخر قراءتين
+          const frac = (30 - before)/(runDist - before);
+          const tc = prevTime + frac*dt;
+          const el = tc - startT;
+          t30 = el;
+          const a30 = (2*30)/(el*el);
+          $("t30").textContent = el.toFixed(2);
+          log('✅ قطعت 30م في '+el.toFixed(2)+'ث — متوسط تسارع تقريبي '+a30.toFixed(2)+' م/ث²');
+        }
+      }
+      topSpeed = Math.max(topSpeed, v);
     }
 
-    $("speed").textContent = (v * 3.6).toFixed(1); setLane(t30!==null?30:(started?runDist:0));
+    const kmh=v*3.6;
+    $("speed").textContent = kmh.toFixed(1);
+    setNeedle(kmh);
+    setLane(t30!==null?30:(started?runDist:0));
     $("accel").textContent = smoothAcc.toFixed(2);
     $("topSpeed").textContent = (topSpeed * 3.6).toFixed(1);
     $("dist").textContent = totalDist.toFixed(0);
-    prevSpeed = v;
+    prevSpeed = v; prevRaw = vr;
+  } else {
+    posHist.push({lat:pos.lat, lon:pos.lon, acc:acc, t:t});
+    if(posHist.length>4) posHist.shift();
   }
   prevPos=pos; prevTime=t;
 }
@@ -184,40 +587,76 @@ function haversine(a,b){
   return 2*R*Math.asin(Math.sqrt(h));
 }
 
-function stop(){
-  running=false;
-  if(watchId!==null) navigator.geolocation.clearWatch(watchId);
-  watchId=null;
-  if(wakeLock){ wakeLock.release(); wakeLock=null; }
-  $("startBtn").style.display="block";
-  $("stopBtn").style.display="none";
-  $("status").textContent="تم الإيقاف";
-  log(`🏁 النتيجة: أقصى سرعة ${(topSpeed*3.6).toFixed(1)} كم/س | المسافة ${totalDist.toFixed(0)}م`);
+function setPauseUI(){
+  $("pauseIc").innerHTML = paused
+    ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M7 4l13 8-13 8z"/></svg>'
+    : '<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg>';
+  $("pauseLbl").textContent = paused ? 'متابعة' : 'إيقاف';
+}
+function togglePause(){
+  if(!running) return;
+  paused=!paused;
+  if(paused){
+    pausedAt=Date.now();
+    $("status").textContent='⏸ متوقف مؤقتاً';
+  } else {
+    // نزّل فجوة الوقوف من المدة والتوقيت
+    const gap=Date.now()-pausedAt;
+    pauseBase += gap;
+    if(startT!==null) startT += gap/1000;
+    prevPos=null; posHist=[]; // ننسى آخر نقطة عشان فترة الوقوف متتحسبش مسافة
+    $("status").innerHTML='<span class="rec">● تسجيل نشط</span>';
+  }
+  setPauseUI();
 }
 
-function resetUI(){
-  prevPos=null; prevTime=0; prevSpeed=0; smoothAcc=0; kf=makeFilter();
+function finish(){
+  running=false; paused=false;
+  if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+  watchId=null;
+  if(durTimer){ clearInterval(durTimer); durTimer=null; }
+  if(wakeLock){ wakeLock.release(); wakeLock=null; }
+  $("startBtn").classList.remove("hidden");
+  $("runBtns").classList.add("hidden");
+  $("status").textContent="تم الإنهاء";
+  log('🏁 النتيجة: أقصى سرعة '+(topSpeed*3.6).toFixed(1)+' كم/س | المسافة '+totalDist.toFixed(0)+'م'+(t30!==null?' | 0-30م: '+t30.toFixed(2)+'ث':''));
+}
+
+function resetStats(){
+  prevPos=null; prevTime=0; prevSpeed=0; prevRaw=0; smoothAcc=0; kf=makeFilter();
   totalDist=0; topSpeed=0; t30=null; startT=null; runDist=0; started=false;
-  $("speed").textContent="0.0"; setLane(0); $("accel").textContent="0.00";
+  pauseBase=0; pausedAt=0; lastStandT=0; lastStandPos=null; posHist=[]; consec=0; pendingDist=0;
+  $("speed").textContent="0.0"; setNeedle(0); setLane(0); $("accel").textContent="0.00";
   $("topSpeed").textContent="0.0"; $("dist").textContent="0";
-  $("t30").textContent="--"; $("avgAcc").textContent="0.00";
+  $("t30").textContent="--"; $("dur").textContent="00:00:00";
+}
+function resetRun(){
+  // إعادة من الصفر مع استمرار التسجيل
+  resetStats();
+  paused=false; setPauseUI();
+  $("status").innerHTML='<span class="rec">● تسجيل نشط — جاهز لانطلاقة جديدة</span>';
+  log('↺ إعادة — العدادات اتصفّرت، ابدأ الجري من جديد');
 }
 
 function log(msg){
   const el=$("log");
-  el.innerHTML=`<div>${new Date().toLocaleTimeString('ar')} — ${msg}</div>`+el.innerHTML;
+  el.innerHTML='<div>'+new Date().toLocaleTimeString('ar')+' — '+msg+'</div>'+el.innerHTML;
 }
 
 function err(e){
   const msgs={1:"تم رفض إذن الموقع. اسمح بالموقع من إعدادات المتصفح", 2:"الإشارة غير متوفرة (اخرج لمكان مفتوح)", 3:"انتهى وقت البحث عن GPS"};
   log("⚠ " + (msgs[e.code] || e.message));
-  if(e.code===1){ stop(); }
+  if(e.code===1){ finish(); }
 }
 
-document.getElementById("startBtn").addEventListener("click", start);
-document.getElementById("stopBtn").addEventListener("click", stop);
+$("startBtn").addEventListener("click", start);
+$("pauseBtn").addEventListener("click", togglePause);
+$("resetBtn").addEventListener("click", resetRun);
+$("finishBtn").addEventListener("click", finish);
+$("gearBtn").addEventListener("click", ()=>{ $("log").classList.toggle("open"); });
+setNeedle(0);
 (function(){
-  var n=document.getElementById("gpsAcc");
+  var n=$("gpsAcc");
   var proto=location.protocol;
   if(!window.isSecureContext && proto!=="file:") n.textContent="تنبيه: الصفحة مش https، الـ GPS ممكن ميشتغلش";
   else n.textContent="دقة الإشارة: في انتظار البدء... ("+(proto==="file:"?"ملف محلي":"https")+")";
